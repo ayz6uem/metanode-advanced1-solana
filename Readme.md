@@ -10,19 +10,38 @@ Solana报告
 （注：Solana 无公开官方流程图，以下为社区与验证者文档提炼出的“文字可转图”流程，可直接用 Mermaid/PlantUML 渲染）
 
 ```mermaid
-graph TD
-A[客户端组装交易] -->|签名| B[RPC/网关接收]
-B --> C{SigVerify 模块}<br>检查签名、recentBlockhash
-C -->|通过| D[Gulf Stream]<br>转发给当前 + 下 2 个 Leader
-D --> E[Leader TPU]<br> BankingStage 反序列化
-E --> F[Sealevel 并行调度]<br>预声明读写集
-F --> G[执行指令]<br>调用 BPF 程序
-G --> H[PoH 顺序哈希]<br>生成 entry
-H --> I[Turbine 纠删码]<br>编码为 shreds
-I --> J[Validator TVU]<br>重组 & Replay
-J --> K[Tower BFT 投票]
-K -->|≥ 66%| L[区块确认]
-L --> M[账本持久化 & 状态写入]
+%% -------------------------------------------------
+%% Solana Transaction Lifecycle – 2025 Mainnet
+%% -------------------------------------------------
+flowchart TD
+    Client([客户端组装交易\n签名完成]) -->|1232 B 报文| RPC[RPC / 网关节点]
+    RPC -->|转发| SigVerify{SigVerify 模块\n检查签名 & recentBlockhash}
+    SigVerify -->|非法| Drop1(((丢弃)))
+    SigVerify -->|合法| GulfStream[Gulf Stream\n缓存并转发给\n当前 + 下 2 Leader]
+    
+    GulfStream -->|到达| TPU[Leader TPU\n（Transaction Processing Unit）]
+    TPU --> Banking[Banking Stage\n反序列化 & 收费检查]
+    Banking -->|失败| Drop2(((丢弃)))
+    Banking -->|成功| Sealevel[Sealevel 并行调度\n预声明读写集\n按冲突检测分组]
+    
+    Sealevel -->|无冲突| BPF[BPF 执行引擎\n调用链上程序]
+    BPF -->|成功| POH[PoH 顺序哈希\n生成 Entry]
+    BPF -->|失败| Drop3(((丢弃)))
+    
+    POH -->|Entry| Turbine[Turbine 纠删码\n拆分为 Shreds]
+    Turbine -->|广播| Validators[验证者 TVU\n（Transaction Validation Unit）]
+    
+    Validators --> Replay[Replay Stage\n重放 & 状态写]
+    Replay --> Vote[Tower BFT 投票]
+    Vote -->|< 66% Stake| Retry{再投票}
+    Vote -->|≥ 66% Stake| Commit[区块确认 & 最终性]
+    Commit --> Ledger[账本持久化\n状态写入磁盘]
+    
+    style Client fill:#fff5f5,stroke:#ff6b6b
+    style Commit fill:#e8f5e9,stroke:#4caf50
+    style Drop1 fill:#ffcdd2,stroke:#f44336
+    style Drop2 fill:#ffcdd2,stroke:#f44336
+    style Drop3 fill:#ffcdd2,stroke:#f44336
 ```
 
 
